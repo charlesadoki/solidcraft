@@ -42,9 +42,9 @@ Azure Container App "solidcraft-web"   ── built-in auth (Easy Auth) with Ent
          /api/settings           per-user preferences JSON
          /api/sessions/...       autosave, recovery, Assistant conversations
          /llm/v1/...             LLM proxy: adds the API key, per-user quotas and logs
-   │ managed identity                    │ API key (Key Vault secret) or managed identity
+   │ managed identity                    │ API key (Key Vault secret), outbound HTTPS
    ▼                                     ▼
-Storage account (Blob, private endpoint)   Azure OpenAI / Claude on Microsoft Foundry
+Storage account (Blob, private endpoint)   Anthropic API (api.anthropic.com) / OpenAI API (api.openai.com)
   users/<oid>/designs/…
   users/<oid>/settings.json
   users/<oid>/sessions/…
@@ -72,12 +72,12 @@ Supporting: ACR, Key Vault, Log Analytics + App Insights, Bicep/azd, GitHub Acti
 
 ### B. User API skeleton and LLM proxy (≈ 3 days)
 1. FastAPI sidecar: an identity middleware that decodes `X-MS-CLIENT-PRINCIPAL` and rejects requests without it, structured logs with the user ID, and health probes.
-2. `/llm/v1/*` proxy to the chosen endpoint (OpenAI-compatible or Anthropic-compatible, both of which the Assistant already speaks):
+2. `/llm/v1/*` proxy to the Anthropic API or the OpenAI API directly (the Assistant already speaks both protocols):
    - the server adds the key; the browser never holds it;
    - streaming passthrough;
    - per-user request and token quotas;
    - request size limits.
-3. Store the key in Key Vault, or use managed identity where the endpoint supports it.
+3. Store the Anthropic and OpenAI API keys in Key Vault, exposed to the sidecar as Container App secrets. Allow outbound HTTPS to `api.anthropic.com` and `api.openai.com`.
 
 **Done when:** `curl` through the app with a signed-in cookie gets a model reply; without the cookie it gets 401.
 
@@ -144,7 +144,7 @@ Supporting: ACR, Key Vault, Log Analytics + App Insights, Bicep/azd, GitHub Acti
 | The MCP and agent-chat code may not build for wasm32 without more work. | The C spike comes first. If it's large, ship the MVP without the Assistant and treat C as its own milestone. |
 | The tool loop on the UI thread could freeze the window during long model calls. | Only the tool calls run on the UI thread; HTTP is async. Kernel-heavy tools may need the existing compute worker (`compute_worker.rs`). |
 | Upstream fit. AGENTS.md requires maintainer approval for platform integrations, and asks contributors to check open PRs and claim work first. | Upstream the generic parts (Assistant on the web, a pluggable `/cloud/` storage provider). Keep the Azure API, Bicep and nginx config in our fork or a deployment repo. Check open PRs before starting C or D. |
-| Which LLM: Azure OpenAI or Claude on Foundry? | The proxy supports both and the Assistant speaks both protocols. Pick per cost and quality; it can change without code changes. |
+| Which LLM: Claude (Anthropic API) or OpenAI (OpenAI API)? | The proxy supports both and the Assistant speaks both protocols. Pick per cost and quality; it can change without code changes. Check each provider's data-retention terms for the organisation. |
 | Tenant model: one organisation, or several, or external users? | Assume single tenant with Entra ID. External users would need Entra External ID. |
 | Data residency and retention | Choose the region and retention for Blob and LLM logs before go-live. |
 | Shared designs or teams | Not in scope. The storage layout leaves room for `teams/<id>/` later. |
@@ -152,6 +152,6 @@ Supporting: ACR, Key Vault, Log Analytics + App Insights, Bicep/azd, GitHub Acti
 ---
 
 ## 6. Next steps
-1. Confirm the open questions in section 5: tenant model, LLM provider, region.
+1. Confirm the open questions in section 5: tenant model, LLM provider (Anthropic or OpenAI), region.
 2. Check upstream for open PRs touching the web Assistant or cloud storage.
 3. Start the C spike and Workstream A at the same time.
